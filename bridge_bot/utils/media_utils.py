@@ -5,7 +5,7 @@ import uuid
 from os import cpu_count, listdir, makedirs
 
 from neonize.utils.ffmpeg import AFFmpeg
-from neonize.utils.sticker import add_exif, add_exif_to_sticker
+from neonize.utils.sticker import add_exif_to_sticker
 from wand.image import Image as wand_image
 
 from bridge_bot.config import bot
