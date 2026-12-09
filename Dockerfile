@@ -1,5 +1,5 @@
 # Base Image 
-FROM fedora:44
+FROM fedora:42
 
 # 1. Setup home directory, non interactive shell and timezone
 RUN mkdir -p /bot /one && chmod 777 /bot
