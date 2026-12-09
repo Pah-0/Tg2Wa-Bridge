@@ -1,3 +1,4 @@
+import json
 import signal
 
 import aiohttp
@@ -19,7 +20,14 @@ from bridge_bot.fun.quips import enquip, enquip2
 from bridge_bot.utils.log_utils import logger
 from bridge_bot.utils.msg_store import initialize_all_sessions
 from bridge_bot.utils.msg_utils import send_presence
+from bridge_bot.utils.os_utils import PR_RESULT_FILE, PR_STATE_FILE, enshell
 from bridge_bot.utils.reddit import auto_fetch_reddit_posts
+
+
+async def short_sha():
+    """Current commit, short form, or '?' if git isn't available."""
+    process, stdout, _ = await enshell(["git", "rev-parse", "--short", "HEAD"])
+    return stdout.strip() if process.returncode == 0 else "?"
 
 
 async def onrestart():
@@ -27,19 +35,62 @@ async def onrestart():
         if sys.argv[1] == "restart":
             msg = "*Restarted!*"
         elif sys.argv[1].startswith("update"):
-            s = sys.argv[1].split()[1]
-            if s == "True":
-                with open(version_file, "r") as file:
-                    v = file.read()
-                msg = f"*Updated to >>>* {v}"
+            # version_bumped: version.txt changed. pulled: HEAD moved, even
+            # if version.txt didn't (see updater() in bridge_bot/utils/os_utils.py).
+            # A restart mid-update can exec into this new code with the old,
+            # shorter argv (no "pulled" token): default it to True, the safer
+            # of the two restart messages, rather than fail to parse it.
+            parts = sys.argv[1].split()[1:3]
+            version_bumped = parts[0] == "True" if parts else False
+            pulled = parts[1] == "True" if len(parts) > 1 else True
+            if version_bumped:
+                msg = f"*Updated to >>>* {bot.version}"
+            elif pulled:
+                msg = (
+                    "*No major update found!*\n"
+                    f"*Now at* `{await short_sha()}`\n"
+                    f"Bot restarted! {enmoji()}"
+                )
             else:
-                msg = "*No major update found!*\n" f"Bot restarted! {enmoji()}"
+                msg = "*No update found!*\n" f"Bot restarted! {enmoji()}"
+        elif sys.argv[1].startswith("prtest"):
+            msg = pr_test_msg()
         else:
             return
         chat_id, msg_id, server = map(str, sys.argv[2].split(":"))
         await bot.client.edit_message(
             jid.build_jid(chat_id, server), msg_id, Message(conversation=msg)
         )
+    except Exception:
+        await logger(Exception)
+
+
+def pr_test_msg():
+    """What became of a switch to a PR (see update.py)"""
+    if PR_STATE_FILE.is_file():
+        state = json.loads(PR_STATE_FILE.read_text())
+        return (
+            f"*Testing PR #{state['pr']}* ({state.get('sha', '?')})\n"
+            f"Send {conf.CMD_PREFIX}update to go back to the main code. "
+            "If I crash, I go back by myself."
+        )
+    result = json.loads(PR_RESULT_FILE.read_text())
+    PR_RESULT_FILE.unlink()
+    return f"*PR #{result['pr']} {result['reason']}.* Still on the main code."
+
+
+async def report_pr_result():
+    """Tell the chat that tested a PR why it was dropped (run.sh / update.py)"""
+    try:
+        if not PR_RESULT_FILE.is_file():
+            return
+        result = json.loads(PR_RESULT_FILE.read_text())
+        PR_RESULT_FILE.unlink()
+        chat_id, _, server = result["msg"].split(":")
+        text = f"*PR #{result['pr']} {result['reason']}*, back on the main code."
+        if result.get("log"):
+            text += f"\n\n```{result['log']}```"
+        await bot.client.send_message(jid.build_jid(chat_id, server), text)
     except Exception:
         await logger(Exception)
 
@@ -124,6 +175,7 @@ async def on_startup():
             await onrestart()
         else:
             await onstart(f"*I'm {enquip()} {enmoji()}*")
+        await report_pr_result()
         asyncio.create_task(update_presence())
         asyncio.create_task(auto_fetch_reddit_posts())
         LOGS.info("Bot has started.")

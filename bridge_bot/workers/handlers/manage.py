@@ -1,8 +1,10 @@
 import asyncio
 import itertools
+import json
 import time
 import uuid
 from collections import deque
+from inspect import getdoc
 
 from asyncprawcore.exceptions import Redirect
 
@@ -18,7 +20,12 @@ from bridge_bot.utils.db_utils import save2db2
 from bridge_bot.utils.log_utils import logger
 from bridge_bot.utils.msg_store import deinitialize_session, initialize_session
 from bridge_bot.utils.msg_utils import get_args, user_is_owner
-from bridge_bot.utils.os_utils import re_x, updater
+from bridge_bot.utils.os_utils import (
+    PR_STATE_FILE,
+    re_x,
+    restart_already_handled,
+    updater,
+)
 from bridge_bot.utils.sudo_button_utils import (
     create_sudo_button,
     wait_for_button_response,
@@ -28,6 +35,9 @@ from bridge_bot.utils.sudo_button_utils import (
 async def restart_handler(event, args, client):
     """Restarts bot. (To avoid issues use /update instead.)"""
     if not user_is_owner(event.from_user.id):
+        return
+    # The command can come back after the restart; act on it only once
+    if restart_already_handled(event.chat.id, event.id):
         return
     try:
         rst = await event.reply("*Restarting Please Wait…*")
@@ -39,15 +49,49 @@ async def restart_handler(event, args, client):
 
 
 async def update_handler(event, args, client):
-    """Fetches latest update for bot"""
+    """
+    [Owner] Pull the latest bot update and restart.
+    While a PR is being tested, this goes back to the main code.
+    Arguments:
+        -pr <number> - Switch to a pull request's code to test it. If the bot
+            crashes while on it, it goes back to the main code by itself.
+        -pr - Show the pull request being tested
+    """
+    if not user_is_owner(event.from_user.id):
+        return
+    # The command can come back after the restart; act on it only once
+    if restart_already_handled(event.chat.id, event.id):
+        return
     try:
-        if not user_is_owner(event.from_user.id):
-            return
-        upt_mess = "Updating…"
-        reply = await event.reply(f"*{upt_mess}*")
+        flag, _, pr = (args or "").strip().partition(" ")
+        if flag and flag != "-pr":
+            return await event.reply(getdoc(update_handler))
+        if flag == "-pr" and not pr:
+            if not PR_STATE_FILE.is_file():
+                return await event.reply("*Not testing a pull request.*")
+            state = json.loads(PR_STATE_FILE.read_text())
+            return await event.reply(
+                f"*Testing PR #{state['pr']}* ({state.get('sha', '?')})"
+            )
+        if flag == "-pr":
+            if not pr.strip().lstrip("#").isdigit():
+                return await event.reply("*Give the pull request's number.*")
+            pr = int(pr.strip().lstrip("#"))
+            reply = await event.reply(f"*Switching to PR #{pr}…*")
+            PR_STATE_FILE.write_text(
+                json.dumps(
+                    {"pr": pr, "msg": f"{reply.chat.id}:{reply.id}:{reply.chat.server}"}
+                )
+            )
+            return updater(reply, mode="prtest")
+        # Plain update: leave any PR being tested
+        PR_STATE_FILE.unlink(missing_ok=True)
+        upt_mess = "*Updating…*"
+        reply = await event.reply(f"{upt_mess}")
         updater(reply)
     except Exception:
         await logger(Exception)
+        await event.react("❌")
 
 
 async def bridge(event, args, client):

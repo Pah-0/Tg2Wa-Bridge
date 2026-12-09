@@ -11,6 +11,34 @@ from bridge_bot import version_file
 
 from .log_utils import log
 
+# Written by .update -pr and update.py; see update.py
+PR_STATE_FILE = Path(".pr_test")
+# update/restart commands already acted on; message ids come back after a
+# restart, and the in-memory duplicate check is empty then
+HANDLED_RESTARTS_FILE = Path(".handled_restarts")
+
+
+def restart_already_handled(chat_id: str, msg_id: str) -> bool:
+    """
+    True if this update/restart command message was already acted on;
+    otherwise it's recorded (the last 50 are kept) and False is returned
+    """
+    key = f"{chat_id}:{msg_id}"
+    try:
+        handled = HANDLED_RESTARTS_FILE.read_text().split()
+    except OSError:
+        handled = []
+    if key in handled:
+        return True
+    handled = [*handled, key][-50:]
+    tmp = HANDLED_RESTARTS_FILE.with_suffix(".tmp")
+    tmp.write_text("\n".join(handled))
+    tmp.replace(HANDLED_RESTARTS_FILE)
+    return False
+
+
+PR_RESULT_FILE = Path(".pr_result")
+
 dirs = ("downloads/", "chat_dbs/", "temp/")
 for dir_ in dirs:
     if not os.path.isdir(dir_):
@@ -46,20 +74,33 @@ def re_x(i=None, msg=None):
         os.execl(sys.executable, sys.executable, "-m", "bridge_bot", i, msg)
 
 
-def updater(msg=None):
+def _git_short_sha():
+    try:
+        return bashrun(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+    except Exception:
+        return ""
+
+
+def updater(msg=None, mode="update"):
+    """
+    Run update.py and restart. mode is what the restarted bot reports:
+    "update" (whether the version changed, and whether HEAD moved even if it
+    didn't) or "prtest" (the PR switched to).
+    """
     try:
         with open(version_file, "r") as file:
             ver = file.read()
+        sha = _git_short_sha()
         qclean()
         Path("update").touch()
         bashrun([sys.executable, "update.py"])
         with open(version_file, "r") as file:
             ver2 = file.read()
 
-        if ver != ver2:
-            vmsg = True
-        else:
-            vmsg = False
+        vmsg = ver != ver2
+        pulled = _git_short_sha() != sha
 
         if msg:
             message = f"{msg.chat.id}:{msg.id}:{msg.chat.server}"
@@ -68,7 +109,7 @@ def updater(msg=None):
                 sys.executable,
                 "-m",
                 "bridge_bot",
-                f"update {vmsg}",
+                f"{mode} {vmsg} {pulled}",
                 message,
             )
         else:
