@@ -233,13 +233,13 @@ class Event(BaseEvent):
         msg = self.gen_new_msg(response)
         return construct_event(msg)
 
-    async def pin(self, seconds: int = 604800):
+    async def pin(self, seconds: int | None = None):
         await self.client.pin_message(
-            self.chat.jid, self.client.me.JID, self.id, seconds
+            self.chat.jid, self.from_user.jid, self.id, seconds
         )
 
     async def unpin(self):
-        await self.client.pin_message(self.chat.jid, self.client.me.JID, self.id, 1)
+        await self.client.unpin_message(self.chat.jid, self.from_user.jid, self.id)
 
     async def _send_reaction(self, emoji: str) -> Event:
         """Internal method to send a reaction."""
@@ -843,6 +843,9 @@ def patch_msg_sender(msg: Message, sender: JID, sender_alt: JID):
 
 
 async def download_media(message: Message) -> bytes:
+    # get_message_type doesn't look inside the audio sticker wrapper
+    if message.HasField("audioStickerMessage"):
+        message = message.audioStickerMessage.message
     item = get_message_type(message)
     media_type = MediaType.from_message(message)
 

@@ -5,7 +5,7 @@ import uuid
 from os import cpu_count, listdir, makedirs
 
 from neonize.utils.ffmpeg import AFFmpeg
-from neonize.utils.sticker import add_exif
+from neonize.utils.sticker import add_exif, add_exif_to_sticker
 from wand.image import Image as wand_image
 
 from bridge_bot.config import bot
@@ -122,7 +122,7 @@ async def convert_to_wa_sticker(sticker, file_name, packname, return_type=False)
                 sticker = await ffmpeg.cv_to_webp(
                     enforce_not_broken=True,
                     animated_gif=True,
-                    max_sticker_size=712000,
+                    max_sticker_size=949602,
                     is_webm=True,
                     enforce_full_duration=True,
                     min_quality=20,
@@ -162,7 +162,7 @@ async def tgs_to_webp(sticker, packname):
             sticker = await ffmpeg.cv_to_webp(
                 enforce_not_broken=True,
                 animated_gif=True,
-                max_sticker_size=712000,
+                max_sticker_size=949602,
                 is_webm=True,
                 enforce_full_duration=True,
                 min_quality=20,
@@ -172,26 +172,16 @@ async def tgs_to_webp(sticker, packname):
 
 
 async def add_sticker_exif(sticker: str | bytes, packname="Test!"):
-    base = f"temp/{uuid.uuid4()}"
-    exif_file = base + "_exif"
-    temp_file = base + ".webp"
-    await write_binary(exif_file, add_exif(packname, bot.client.me.PushName))
-    async with AFFmpeg(sticker) as ffmpeg:
-        cmd = [
-            "webpmux",
-            "-set",
-            "exif",
-            exif_file,
-            ffmpeg.filepath,
-            "-o",
-            temp_file,
-        ]
-        async with exif_sem:
-            await ffmpeg.call(cmd)
-    s_remove(exif_file)
-    buf = await read_binary(temp_file)
-    s_remove(temp_file)
-    return buf
+    # Lossless EXIF embed via wwebp-rs set-exif (neonize), replacing
+    # the webpmux subprocess. Falls back to the original bytes when
+    # the binary is unavailable (neonize's own PIL path is in its
+    # convert helpers, not applicable to a bare add-exif here).
+    if isinstance(sticker, str):
+        sticker = await read_binary(sticker)
+    buf = await asyncio.to_thread(
+        add_exif_to_sticker, sticker, packname, bot.client.me.PushName
+    )
+    return buf if buf is not None else sticker
 
 
 async def get_video_thumbnail(file, with_dur=False):

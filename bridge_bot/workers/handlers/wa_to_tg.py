@@ -2,6 +2,7 @@ import asyncio
 import io
 from datetime import datetime as dt
 
+from neonize.exc import DownloadError
 from telethon.types import DocumentAttributeSticker, InputStickerSetEmpty
 
 from bridge_bot.config import bot
@@ -101,6 +102,14 @@ async def text_to_tg(event, tg_chat_id, client):
             )
         sent = await send_parts(tg_chat_id, text, msg.tg_id if msg else None)
         return await save_parts(event, tg_chat_id, sent)
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -122,6 +131,14 @@ async def img_to_tg(event, tg_chat_id, client):
             )
         sent = await send_parts(tg_chat_id, text, msg.tg_id if msg else None, image)
         return await save_parts(event, tg_chat_id, sent)
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -152,6 +169,14 @@ async def vid_to_tg(event, tg_chat_id, client):
             tg_chat_id, text, msg.tg_id if msg else None, video, thumb=thum
         )
         return await save_parts(event, tg_chat_id, sent)
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -195,6 +220,14 @@ async def audio_to_tg(event, tg_chat_id, client):
             event.id,
             timestamp=event.timestamp,
         )
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -223,6 +256,14 @@ async def doc_to_tg(event, tg_chat_id, client):
             force_document=True,
         )
         return await save_parts(event, tg_chat_id, sent)
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -300,6 +341,14 @@ async def sticker_to_tg(event, tg_chat_id, client):
             event.id,
             timestamp=event.timestamp,
         )
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -327,6 +376,14 @@ async def delete_for_tg(event, tg_chat_id, client):
         await delete_message(
             chat_id, tg_chat_id, wa_id=event.revoked_id, is_reaction=True
         )
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -389,6 +446,14 @@ async def edit_for_tg(event, tg_chat_id, client):
                 )
             except Exception:
                 pass
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
@@ -460,6 +525,14 @@ async def handle_reaction_msg(event, tg_chat_id, client, retries=REACTION_RETRIE
             is_reaction=True,
             timestamp=event.timestamp,
         )
+    except DownloadError as e:
+        if "status code 403" in str(e):
+            await logger(
+                e="@wa_to_tg: media expired, skipping forward",
+                warning=True,
+            )
+            return
+        await logger(Exception)
     except Exception:
         await logger(Exception)
 
