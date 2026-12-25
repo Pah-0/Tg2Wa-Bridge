@@ -129,7 +129,8 @@ class SQLiteBackend:
         for path in LEGACY_FILES.values():
             if os.path.exists(path):
                 os.replace(path, path + ".bak")
-                LOGS.info(f"Imported {path} into {self.path}; kept it as {path}.bak")
+                LOGS.info(f"Imported {path} into {
+                        self.path}; kept it as {path}.bak")
 
 
 class MongoBackend:

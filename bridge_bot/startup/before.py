@@ -1,6 +1,6 @@
 from importlib.metadata import version
 
-from bridge_bot import LOGS, bot, conf, os, sys, version_file
+from bridge_bot import LOGS, bot, os, sys, version_file
 from bridge_bot.utils.os_utils import file_exists
 from bridge_bot.utils.store import open_store
 
