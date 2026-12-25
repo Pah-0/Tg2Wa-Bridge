@@ -195,3 +195,9 @@ cython_debug/
 
 #lottie stuff
 bin
+
+# Bridge message stores (msg_store.py). update.py runs `git clean -df`
+# on update, which deletes untracked files not in this list.
+chat_dbs/
+.local_groups.db*
+.local_groups.pkl*

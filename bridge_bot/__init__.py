@@ -45,7 +45,7 @@ from .config import bot, conf
 
 heavy_proc_lock = asyncio.Lock()
 
-local_gcdb = ".local_groups.pkl"
+local_gcdb = ".local_groups.db"
 log_file_name = "logs.txt"
 sudo_btn_lock = asyncio.Lock()
 uptime = time.time()
